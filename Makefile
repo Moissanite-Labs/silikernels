@@ -31,13 +31,14 @@ CUDA_BINS := \
 	$(BUILD)/rtx3080_qwen15b_kernels \
 	$(BUILD)/libsu2_holonomy_scan_sm86.so
 
-.PHONY: all cpu cuda clean check-zero-spill check-rope-angle check-avx2-smoke
+.PHONY: all cpu cuda clean check-zero-spill check-rope-angle check-avx2-smoke test-cpu verify-v2-sass
 
 all: cpu cuda
 
 cpu: $(BUILD) $(CPU_BINS)
 
 include cuda/sm86/holosphere_s116_s117.mk
+include cuda/sm86/a16_v2_ampere.mk
 
 cuda: $(BUILD) $(CUDA_BINS)
 
