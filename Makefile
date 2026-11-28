@@ -31,7 +31,7 @@ CUDA_BINS := \
 	$(BUILD)/rtx3080_qwen15b_kernels \
 	$(BUILD)/libsu2_holonomy_scan_sm86.so
 
-.PHONY: all cpu cuda clean check-zero-spill check-rope-angle check-avx2-smoke test-cpu verify-v2-sass
+.PHONY: all cpu cuda clean check-zero-spill check-rope-angle check-avx2-smoke test-cpu verify-v2-sass verify-readme-figures
 
 all: cpu cuda
 
@@ -185,6 +185,13 @@ check-avx2-smoke: $(BUILD)/libe8had_simd.so $(BUILD)/libe8_stage1.so \
 	 test "$$D1" = "$$D2" -a "$$D3" = "$$D4" || { echo "ERROR: e8_stage1 AVX2 vs scalar digest mismatch" >&2; exit 1; }; \
 	 echo "e8_stage1 decode digests AVX2==scalar: $$D1 $$D3"
 	@echo "AVX2_SMOKE_PASS=1"
+
+verify-readme-figures:
+	@set -e; \
+	for flags in "-I -B" "-I -O -B" "-I -B -W error"; do \
+		CUDA_VISIBLE_DEVICES="" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $$flags verify/check_readme_figures.py --check --json; \
+		CUDA_VISIBLE_DEVICES="" PYTHONDONTWRITEBYTECODE=1 $(PYTHON) $$flags verify/test_check_readme_figures_r5.py; \
+	done
 
 clean:
 	rm -rf ./build
