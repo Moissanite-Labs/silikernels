@@ -18,7 +18,7 @@ jobs:
         run: |
           set -euo pipefail
           set +e
-          grep -rnE '[/]home/|[/]Users/|hf_[A-Za-z0-9]{20}|ghp_[A-Za-z0-9]{20}|gho_[A-Za-z0-9]{20}|sk-(proj-)?[A-Za-z0-9_-]{20}|AKIA[0-9A-Z]{16}' .github/ cuda/ cpu/ include/ verify/ receipts/ lean/ README.md Makefile
+          grep -rnE '[/]home/|[/]Users/|hf_[A-Za-z0-9]{20}|ghp_[A-Za-z0-9]{20}|gho_[A-Za-z0-9]{20}|sk-(proj-)?[A-Za-z0-9_-]{20}|AKIA[0-9A-Z]{16}' .github/ cuda/ cpu/ include/ verify/ receipts/ lean/ tests/ README.md Makefile
           rc=$?
           set -e
           if [ "$rc" -eq 0 ]; then
@@ -45,6 +45,7 @@ jobs:
           gcc -O3 -mavx512f -mavx512bw -mavx512vl -mavx512vnni -mfma -Wall -Wextra -Werror -pthread cpu/rapl/rapl_landauer_microkernels.c -lm -o build/rapl_landauer_microkernels
           gcc -O3 -Wall -Wextra -Werror -pthread cpu/rapl/granular_silicon_microprobe.c -lm -o build/granular_silicon_microprobe
           gcc -O3 -Wall -Wextra -Werror -pthread cpu/rapl/two_way_silicon_probe.c -lm -o build/two_way_silicon_probe
+          make cpu-v2
           for t in 1 4; do
             CUDA_VISIBLE_DEVICES="" ./build/holosphere_v3_scalar --mode trace --backend scalar --threads "$t" | python3 -I -B -c '
           import json, sys
@@ -85,6 +86,12 @@ jobs:
             echo "ERROR: self-test reported mismatches" >&2
             exit 1
           fi
+
+      - name: Run V2 CPU self-tests & 3x -I isolated verification
+        run: |
+          set -euo pipefail
+          CUDA_VISIBLE_DEVICES="" make test-cpu
+          make clean
 
       - name: Verify HoloSphere AVX-512 L3 receipts & README figures (3-mode isolated -I)
         env:
