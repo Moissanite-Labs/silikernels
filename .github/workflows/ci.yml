@@ -30,7 +30,7 @@ jobs:
           fi
           echo "HYGIENE_PASS=1"
 
-      - name: Compile portable & AVX-512 C targets
+      - name: Compile portable, AVX2, AVX-512 & RAPL C targets
         run: |
           set -euo pipefail
           mkdir -p build
@@ -39,8 +39,12 @@ jobs:
           gcc -O3 -mavx512f -mavx512bw -mavx512vl -mavx512vbmi -mavx512vpopcntdq -mavx512vnni -mf16c -mfma -pthread cpu/avx512/s71_proximity_bench.c -lm -o build/s71_proximity_bench
           gcc -O3 -std=c11 -Wall -Wextra -Werror -mavx512f -mavx512bw -mavx512vl -mavx512vbmi -mavx512vpopcntdq -mavx512vnni -pthread cpu/avx512/holosphere_v3_avx512.c -lm -o build/holosphere_v3_avx512
           gcc -O3 -std=c11 -Wall -Wextra -Werror -pthread cpu/avx512/holosphere_v3_avx512.c -lm -o build/holosphere_v3_scalar
-          gcc -O3 cpu/avx512/hf_reference_avx512_a16_blockh4.c -lm -o build/hf_reference_avx512_a16_blockh4
-          ./build/hf_reference_avx512_a16_blockh4
+          gcc -O3 -march=native cpu/avx512/hf_reference_avx512_a16_blockh4.c -lm -o build/hf_reference_avx512_a16_blockh4
+          gcc -O3 -mavx2 -mfma -Wall -Wextra -Werror -std=c11 -shared -fPIC -pthread cpu/avx2/e8had_simd_bench.c -lm -o build/libe8had_simd.so
+          gcc -O3 -mavx2 -mfma -Wall -Wextra -Werror -std=c11 -shared -fPIC -pthread cpu/avx2/e8_stage1_bench.c -lm -o build/libe8_stage1.so
+          gcc -O3 -mavx512f -mavx512bw -mavx512vl -mavx512vnni -mfma -Wall -Wextra -Werror -pthread cpu/rapl/rapl_landauer_microkernels.c -lm -o build/rapl_landauer_microkernels
+          gcc -O3 -Wall -Wextra -Werror -pthread cpu/rapl/granular_silicon_microprobe.c -lm -o build/granular_silicon_microprobe
+          gcc -O3 -Wall -Wextra -Werror -pthread cpu/rapl/two_way_silicon_probe.c -lm -o build/two_way_silicon_probe
           for t in 1 4; do
             CUDA_VISIBLE_DEVICES="" ./build/holosphere_v3_scalar --mode trace --backend scalar --threads "$t" | python3 -I -B -c '
           import json, sys
@@ -58,7 +62,29 @@ jobs:
           print("HOLOSPHERE_V3_SCALAR_TRACE_PASS threads=" + str(d["threads"]))
           '
           done
-          rm -rf build
+
+      - name: AVX2 library functional smoke tests (AVX2 vs scalar decode digests)
+        run: |
+          make check-avx2-smoke
+
+      - name: RoPE angle reduction host accuracy check (double reference)
+        run: |
+          make check-rope-angle
+
+      - name: AVX-512 self-test (prints and asserts which ISA path actually ran)
+        run: |
+          OUT=$(./build/hf_reference_avx512_a16_blockh4)
+          echo "$OUT"
+          # -march=native only enables AVX-512 when the runner CPU has it; label
+          # the path that actually executed instead of claiming AVX-512.
+          LABEL=$(echo "$OUT" | grep -oE 'self-test \((AVX-512 VNNI|scalar fallback)\)' | head -1)
+          echo "SELFTEST_ISA_PATH=${LABEL:-unknown}"
+          if echo "$OUT" | grep -q 'mismatches=0'; then
+            echo "SELFTEST_MISMATCHES=0"
+          else
+            echo "ERROR: self-test reported mismatches" >&2
+            exit 1
+          fi
 
       - name: Verify HoloSphere AVX-512 L3 receipts & README figures (3-mode isolated -I)
         env:
@@ -66,5 +92,6 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           set -euo pipefail
+          rm -rf build
           make verify-holosphere-avx512
           make verify-readme-figures
