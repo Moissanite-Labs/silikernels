@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Verify Exact16 U8U8 Guard, Freivalds, & Hsiao SECDED(72,64)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-exact16-freivalds-secded:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Pure-stdlib 3-mode isolated -I verification (verdict.json + REPORT.md + C11)
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          set -euo pipefail
+          out1="$(mktemp)"; out2="$(mktemp)"; out3="$(mktemp)"
+          trap 'rm -f "${out1:?}" "${out2:?}" "${out3:?}"' EXIT
+          python3 -I -B exact16_freivalds_secded/exact16_freivalds_secded_verify.py --check --json > "$out1"
+          python3 -I -O -B exact16_freivalds_secded/exact16_freivalds_secded_verify.py --check --json > "$out2"
+          python3 -I -B -W error exact16_freivalds_secded/exact16_freivalds_secded_verify.py --check --json > "$out3"
+          cmp -s "$out1" "$out2"
+          cmp -s "$out1" "$out3"
+          cat "$out1"
+
+      - name: C11 UBSan + ASan verification and non-VNNI guard compile check
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+        run: |
+          set -euo pipefail
+          tmpdir="$(mktemp -d)"
+          trap 'rm -rf "${tmpdir:?}"' EXIT
+          gcc -O1 -g -std=c11 -Wall -Wextra -Werror -fsanitize=undefined,address -fno-sanitize-recover=all \
+            exact16_freivalds_secded/exact16_probe.c -o "$tmpdir/exact16_probe_san"
+          "$tmpdir/exact16_probe_san" > "$tmpdir/probe_san.json"
+          gcc -O3 -std=c11 -mavx512f -mavx512bw -mavx512dq -mavx512vl -mno-avx512vnni \
+            -Wall -Wextra -Werror -DSILIKERNELS_V2_LIB -pthread -shared -fPIC -Iinclude \
+            cpu/avx512/a16_v2_avx512_swar.c -lm -o "$tmpdir/liba16_v2_nonvnni.so"
+          gcc -O1 -g -std=c11 -Wall -Wextra -Werror -fsanitize=undefined,address -fno-sanitize-recover=all -pthread -Iinclude \
+            cpu/avx512/a16_v2_avx512_swar.c -lm -o "$tmpdir/a16_v2_port_san"
+          "$tmpdir/a16_v2_port_san" --self-test
+          echo "EXACT16_C11_UBSAN_ASAN_PASS=1"
+
+      - name: Fail-closed hygiene, leak, bare-assert, ELF, and pycache check
+        run: |
+          set -euo pipefail
+          ALL_FILES=(
+            include/silikernels_v2_contracts.h
+            cpu/avx512/a16_v2_avx512_swar.c
+            tests/test_silikernels_v2_cpu.py
+            exact16_freivalds_secded/exact16_probe.c
+            exact16_freivalds_secded/exact16_freivalds_secded_verify.py
+            exact16_freivalds_secded/verdict.json
+            exact16_freivalds_secded/REPORT.md
+            exact16_freivalds_secded/README.md
+            .github/workflows/verify-exact16-freivalds-secded.yml
+          )
+          for f in "${ALL_FILES[@]}"; do
+            if [ ! -f "$f" ]; then
+              echo "ERROR: missing expected file: $f" >&2
+              exit 1
+            fi
+          done
+          rc=0
+          grep -rnEi '[/]hom[e]/|[/]User[s]/|hf_[A-Za-z0-9]{20}|ghp_[A-Za-z0-9]{20}|gho_[A-Za-z0-9]{20}|sk-[A-Za-z0-9]{20}|AKIA[0-9A-Z]{16}|\b(Trac[k][[:space:]]+S[0-9]+|EXP[-]Q[0-9]+|KG[-][A-Z0-9]+|SOP[-][0-9]+|CS[-][0-9]+|AUDIT[-][A-Z0-9-]+|PRERE[G][_A-Z0-9-]*)\b' "${ALL_FILES[@]}" || rc=$?
+          if [ "$rc" -ne 1 ]; then
+            echo "ERROR: leak or internal identifier detected (rc=$rc)" >&2
+            exit 1
+          fi
+          python3 -I -B -c '
+          import ast, pathlib, sys
+          for p in ("exact16_freivalds_secded/exact16_freivalds_secded_verify.py", "tests/test_silikernels_v2_cpu.py"):
+              raw = pathlib.Path(p).read_bytes()
+              if b"\r" in raw:
+                  sys.exit(f"ERROR: CRLF in {p}")
+              for n in ast.walk(ast.parse(raw.decode("utf-8"))):
+                  if isinstance(n, ast.Assert):
+                      sys.exit(f"ERROR: bare assert in {p}:{n.lineno}")
+          print("EXACT16_HYGIENE_PASS=1")
+          '

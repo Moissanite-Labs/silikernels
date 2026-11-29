@@ -32,6 +32,9 @@ extern "C" {
 #define SILIKERNELS_V2_B_STAR_COLD_45BPW   3u
 #define SILIKERNELS_V2_HIDDEN_MAX          2304u
 #define SILIKERNELS_V2_GRP32_MAX           (SILIKERNELS_V2_HIDDEN_MAX / 32u)
+#define SILIKERNELS_V2_MADDUBS_U_MAX       128u
+#define SILIKERNELS_V2_EXACT_U8U8_I32_MAX  33025u
+#define SILIKERNELS_V2_EXACT_U8U8_U32_MAX  66051u
 
 typedef struct SilikernelsV2ActQ22 {
     int8_t  x_hi[SILIKERNELS_V2_HIDDEN_MAX];
@@ -168,6 +171,20 @@ static inline float silikernels_v2_canonical_tree_reduce_128_c(const float* xs) 
         warps[w] = lane[0];
     }
     return (warps[0] + warps[1]) + (warps[2] + warps[3]);
+}
+
+/*
+ * VPMADDUBSW (u8 * s8 -> sat_i16 pairwise sum) saturation-free domain check:
+ * For signed s in [-128, 127], u0*s0 + u1*s1 stays in [-32768, 32767] for all s
+ * iff every unsigned byte satisfies u <= 128 (2 * 128 * 128 = 32768).
+ * Above u = 128, 153,563,371 / 2^32 (3.575426%) byte-pair tuples saturate.
+ */
+static inline int silikernels_v2_u8s8_maddubs_in_domain_c(const uint8_t* u, size_t len) {
+    if (!u) return 0;
+    for (size_t i = 0u; i < len; ++i) {
+        if (u[i] > (uint8_t)SILIKERNELS_V2_MADDUBS_U_MAX) return 0;
+    }
+    return 1;
 }
 
 #ifdef __cplusplus

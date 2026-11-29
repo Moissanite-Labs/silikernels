@@ -1,0 +1,489 @@
+{
+  "decision": "PASS_EXACT16_FREIVALDS_SECDED72_VERIFIED",
+  "execution_mode": "CPU_ONLY_EXACT_INT_FRACTION_PLUS_C11_PROBE",
+  "kill_gates": {
+    "a16_v2_nonvnni_u128_guard_verified": true,
+    "exact16_u8u8_n33025_zero_ulp_mismatch": true,
+    "freivalds_2r_b64_le_5pct_prover_ops": true,
+    "freivalds_catches_all_faults_100pct": true,
+    "secded_72_64_72sec_2556ded_zero_misc": true,
+    "secded_72_64_hsiao_lut6_le_120": true
+  },
+  "live_c11_probe_deterministic": {
+    "a16_v2_nonvnni_guard_compiled": true,
+    "isa_verified_against_cpuinfo": true,
+    "part_a": {
+      "full_u8s8_avx2_drift_vecs": 256,
+      "full_u8s8_avx512bw_drift_vecs": 256,
+      "full_u8s8_avx512vnni_drift_vecs": 0,
+      "full_u8s8_max_abs_drift": 130025,
+      "full_u8s8_u8u8_offset_match_vecs": 256,
+      "full_u8s8_vecs": 256,
+      "sk_3bit_drift_vecs": 0,
+      "sk_4bit_drift_vecs": 0,
+      "sk_hf_100_156_maddubs_drift_vecs": 238,
+      "sk_hf_100_156_vnni_drift_vecs": 0,
+      "u8u8_33025_i32": 2147450625,
+      "u8u8_33025_i64": 2147450625,
+      "u8u8_33026_i32_wrapped": -2147451646,
+      "u8u8_33026_u32": 2147515650,
+      "worst_neg_exact": -65280,
+      "worst_neg_maddubs": -32768,
+      "worst_neg_vnni": -65280,
+      "worst_pos_exact": 64770,
+      "worst_pos_maddubs": 32767,
+      "worst_pos_vnni": 64770
+    },
+    "part_b": {
+      "siliqwen_1536x8960_b64": {
+        "burst_bit": 600,
+        "detected_1r": 1200,
+        "detected_2r": 1200,
+        "freivalds_2r_macs": 28868608,
+        "n_injections": 1200,
+        "prover_macs": 880803840,
+        "single_bit": 600,
+        "spare_row_healed": 1200,
+        "spare_row_localized": 1200
+      },
+      "silqing_2048x6144_b64": {
+        "burst_bit": 600,
+        "detected_1r": 1200,
+        "detected_2r": 1200,
+        "freivalds_2r_macs": 26214400,
+        "n_injections": 1200,
+        "prover_macs": 805306368,
+        "single_bit": 600,
+        "spare_row_healed": 1200,
+        "spare_row_localized": 1200
+      }
+    },
+    "part_c": {
+      "hsiao_clean_ok": 64,
+      "hsiao_ded_ok": 64,
+      "hsiao_sec_ok": 64,
+      "n_words": 64,
+      "sq_clean_ok": 64,
+      "sq_ded_ok": 64,
+      "sq_sec_ok": 64
+    }
+  },
+  "overall_pass": true,
+  "part_a": {
+    "exact_boundary": {
+      "oracle_class": "exact",
+      "u8u8_max_pair_prod": 65025,
+      "u8u8_n_max_i32": 33025,
+      "u8u8_n_max_u32": 66051,
+      "u8u8_sum_at_33025": 2147450625,
+      "u8u8_sum_at_33026": 2147515650,
+      "vpmaddubsw_domain_pairs": 4294967296,
+      "vpmaddubsw_exact_pairs": 4141403925,
+      "vpmaddubsw_neg_sat_pairs": 78847501,
+      "vpmaddubsw_pos_sat_pairs": 74715870,
+      "vpmaddubsw_safe_u_max_s127": 129,
+      "vpmaddubsw_safe_u_max_s128": 128,
+      "vpmaddubsw_sat_fraction": "153563371/4294967296",
+      "vpmaddubsw_sat_pairs": 153563371,
+      "vpmaddubsw_sat_pct": 3.575426,
+      "worst_neg_drift": 32512,
+      "worst_neg_exact": -65280,
+      "worst_neg_sat": -32768,
+      "worst_pos_drift": -32003,
+      "worst_pos_exact": 64770,
+      "worst_pos_sat": 32767
+    },
+    "llm_drift_simulation": {
+      "autoregressive_52_steps": 52,
+      "autoregressive_first_divergence_step": 1,
+      "autoregressive_u8u8_vs_vpdpbusd_match": 52,
+      "autoregressive_vpmaddubsw_greedy_match": 43,
+      "k_dim": 1536,
+      "llm_dist_drift_vecs": 22,
+      "llm_dist_max_abs_drift": 9597,
+      "llm_dist_sat_pair_frac": "13/24576",
+      "n_trials": 64,
+      "oracle_class": "sampled",
+      "seed": 20261128,
+      "uniform_u8s8_drift_vecs": 64,
+      "uniform_u8s8_max_abs_drift": 97000,
+      "uniform_u8s8_sat_pair_frac": "875/24576"
+    },
+    "repo_avx512_guard_audit": {
+      "a16_v2_u128_guard_verified": true,
+      "files_audited": 6,
+      "findings": [
+        {
+          "dpbusd_lines": [
+            175,
+            211
+          ],
+          "file": "cpu/avx512/a16_v2_avx512_swar.c",
+          "has_avx512vnni_guard": true,
+          "has_u128_runtime_guard": true,
+          "maddubs_lines": [
+            120,
+            121,
+            177,
+            216,
+            838,
+            841,
+            847
+          ],
+          "status": "GUARDED_NONVNNI_U128_AND_PROVEN_U4_FASTPATH"
+        },
+        {
+          "dpbusd_lines": [
+            198
+          ],
+          "file": "cpu/avx512/hf_reference_avx512_a16_blockh4.c",
+          "has_avx512vnni_guard": true,
+          "has_u128_runtime_guard": false,
+          "maddubs_lines": [],
+          "status": "IMMUNE_UNCONDITIONAL_VPDPBUSD"
+        },
+        {
+          "dpbusd_lines": [
+            481,
+            482
+          ],
+          "file": "cpu/avx512/holosphere_v3_avx512.c",
+          "has_avx512vnni_guard": true,
+          "has_u128_runtime_guard": false,
+          "maddubs_lines": [],
+          "status": "IMMUNE_UNCONDITIONAL_VPDPBUSD"
+        },
+        {
+          "dpbusd_lines": [
+            259
+          ],
+          "file": "cpu/avx512/qwen25_avx512_a16_engine.c",
+          "has_avx512vnni_guard": false,
+          "has_u128_runtime_guard": false,
+          "maddubs_lines": [],
+          "status": "IMMUNE_UNCONDITIONAL_VPDPBUSD"
+        },
+        {
+          "dpbusd_lines": [
+            258,
+            259,
+            319,
+            320
+          ],
+          "file": "cpu/avx512/aletheion_avx512_a16_decoder.c",
+          "has_avx512vnni_guard": false,
+          "has_u128_runtime_guard": false,
+          "maddubs_lines": [],
+          "status": "IMMUNE_UNCONDITIONAL_VPDPBUSD"
+        },
+        {
+          "dpbusd_lines": [
+            422
+          ],
+          "file": "cpu/avx512/s71_proximity_bench.c",
+          "has_avx512vnni_guard": false,
+          "has_u128_runtime_guard": false,
+          "maddubs_lines": [],
+          "status": "IMMUNE_UNCONDITIONAL_VPDPBUSD"
+        }
+      ],
+      "maddubs_sites": [
+        "cpu/avx512/a16_v2_avx512_swar.c:120",
+        "cpu/avx512/a16_v2_avx512_swar.c:121",
+        "cpu/avx512/a16_v2_avx512_swar.c:177",
+        "cpu/avx512/a16_v2_avx512_swar.c:216",
+        "cpu/avx512/a16_v2_avx512_swar.c:838",
+        "cpu/avx512/a16_v2_avx512_swar.c:841",
+        "cpu/avx512/a16_v2_avx512_swar.c:847"
+      ],
+      "oracle_class": "exact",
+      "unguarded_full_u8_sites": 0
+    }
+  },
+  "part_b": {
+    "dense_py_check": {
+      "burst_bit": 600,
+      "detected_1r": 1200,
+      "detected_2r": 1200,
+      "n_injections": 1200,
+      "shape": [
+        64,
+        128,
+        16
+      ],
+      "single_bit": 600,
+      "spare_row_healed": 1200,
+      "spare_row_localized": 1200
+    },
+    "field": "GF(2^61 - 1)",
+    "field_prime": 2305843009213693951,
+    "oracle_class": "sampled",
+    "shapes": [
+      {
+        "K": 8960,
+        "M": 1536,
+        "b1_static_precomp_pct": 0.1525,
+        "b1_static_precomp_ratio": "41/26880",
+        "freivalds_2r_macs_b64": 28868608,
+        "freivalds_2r_pct_b128": 1.715,
+        "freivalds_2r_pct_b64": 3.2775,
+        "freivalds_2r_ratio_b128": "461/26880",
+        "freivalds_2r_ratio_b64": "881/26880",
+        "name": "SiliQwen_1536x8960",
+        "prover_macs_b64": 880803840,
+        "source": "SiliQwen 1.5B down_proj",
+        "spare_2row_element_pct": 0.1302,
+        "spare_2row_element_ratio": "1/768",
+        "spare_2row_int32_bytes_pct": 0.5208,
+        "spare_2row_int64_bytes_pct": 1.0417
+      },
+      {
+        "K": 6144,
+        "M": 2048,
+        "b1_static_precomp_pct": 0.1302,
+        "b1_static_precomp_ratio": "1/768",
+        "freivalds_2r_macs_b64": 26214400,
+        "freivalds_2r_pct_b128": 1.6927,
+        "freivalds_2r_pct_b64": 3.2552,
+        "freivalds_2r_ratio_b128": "13/768",
+        "freivalds_2r_ratio_b64": "25/768",
+        "name": "Silqing_2048x6144",
+        "prover_macs_b64": 805306368,
+        "source": "Inkling-2-Mini / Silqing shape",
+        "spare_2row_element_pct": 0.0977,
+        "spare_2row_element_ratio": "1/1024",
+        "spare_2row_int32_bytes_pct": 0.3906,
+        "spare_2row_int64_bytes_pct": 0.7812
+      },
+      {
+        "K": 1152,
+        "M": 2304,
+        "b1_static_precomp_pct": 0.2604,
+        "b1_static_precomp_ratio": "1/384",
+        "freivalds_2r_macs_b64": 5750784,
+        "freivalds_2r_pct_b128": 1.8229,
+        "freivalds_2r_pct_b64": 3.3854,
+        "freivalds_2r_ratio_b128": "7/384",
+        "freivalds_2r_ratio_b64": "13/384",
+        "name": "Silqing_MoE_gate_up",
+        "prover_macs_b64": 169869312,
+        "source": "Inkling-2-Mini MoE gate/up",
+        "spare_2row_element_pct": 0.0868,
+        "spare_2row_element_ratio": "1/1152",
+        "spare_2row_int32_bytes_pct": 0.3472,
+        "spare_2row_int64_bytes_pct": 0.6944
+      },
+      {
+        "K": 3072,
+        "M": 2304,
+        "b1_static_precomp_pct": 0.1519,
+        "b1_static_precomp_ratio": "7/4608",
+        "freivalds_2r_macs_b64": 14843904,
+        "freivalds_2r_pct_b128": 1.7144,
+        "freivalds_2r_pct_b64": 3.2769,
+        "freivalds_2r_ratio_b128": "79/4608",
+        "freivalds_2r_ratio_b64": "151/4608",
+        "name": "Silqing_attn_q_proj",
+        "prover_macs_b64": 452984832,
+        "source": "Inkling-2-Mini attention q_proj",
+        "spare_2row_element_pct": 0.0868,
+        "spare_2row_element_ratio": "1/1152",
+        "spare_2row_int32_bytes_pct": 0.3472,
+        "spare_2row_int64_bytes_pct": 0.6944
+      }
+    ],
+    "storage_accounting_note": "2/M measures element/row ratio (0.1302% for M=1536, 0.0977% for M=2048); vs int8 weights, byte storage is 8/M with int32 accumulators (0.5208% / 0.3906%) or 16/M with int64 accumulators (1.0417% / 0.7813%).",
+    "two_round_false_negative_bound": "<= 1 / (2^61 - 1)^2 (~1.881e-37)"
+  },
+  "part_c": {
+    "hsiao_72_64": {
+      "col_weight_dist": [
+        [
+          1,
+          8
+        ],
+        [
+          3,
+          56
+        ],
+        [
+          5,
+          8
+        ]
+      ],
+      "d_min": 4,
+      "ded_count_verified": 2556,
+      "ded_miscorrections": 0,
+      "dual_weight_enum": [
+        [
+          0,
+          1
+        ],
+        [
+          27,
+          8
+        ],
+        [
+          33,
+          24
+        ],
+        [
+          34,
+          28
+        ],
+        [
+          35,
+          32
+        ],
+        [
+          36,
+          70
+        ],
+        [
+          37,
+          32
+        ],
+        [
+          38,
+          28
+        ],
+        [
+          39,
+          24
+        ],
+        [
+          45,
+          8
+        ],
+        [
+          72,
+          1
+        ]
+      ],
+      "lut6_netlist": {
+        "bound_120_pass": true,
+        "cor_4pre_64lut6": 80,
+        "dag_clean_ok": 5,
+        "dag_cor_ded_untouched_ok": 5,
+        "dag_ded_2556_ok": 5,
+        "dag_sec_72_ok": 5,
+        "dag_sim_words": 5,
+        "enc_plus_syn_lut6": 70,
+        "shared_enc_lut6": 34,
+        "shared_syn_lut6": 36,
+        "syn_plus_cor_lut6": 116,
+        "unshared_enc_lut6": 40,
+        "unshared_syn_lut6": 48
+      },
+      "nonzero_1col": 72,
+      "nonzero_2col": 2556,
+      "nonzero_3col": 59640,
+      "rank": 8,
+      "row_weights": [
+        27,
+        27,
+        27,
+        27,
+        27,
+        27,
+        27,
+        27
+      ],
+      "sec_count_verified": 72,
+      "total_ones": 216
+    },
+    "oracle_class": "exact",
+    "siliquant_16_11_4_comparison": {
+      "code": "[16, 11, 4] nibble-LSB Extended Hamming",
+      "ded_pairs": 120,
+      "protected_bits_per_u64": 16,
+      "sec_positions": 16,
+      "unprotected_upper_nibble_bits_per_u64": 48,
+      "vs_secded72_coverage": "SECDED(72,64) protects all 64 bits (4.0x bit coverage, 21.3x DED pairs) at +12.5% ECC storage."
+    },
+    "siliqwen_extended_hamming_72_64": {
+      "code_isomorphic_to_hsiao": false,
+      "d_min": 4,
+      "ded_count_verified": 2556,
+      "ded_miscorrections": 0,
+      "dual_weight_enum": [
+        [
+          0,
+          1
+        ],
+        [
+          8,
+          1
+        ],
+        [
+          32,
+          14
+        ],
+        [
+          36,
+          224
+        ],
+        [
+          40,
+          14
+        ],
+        [
+          64,
+          1
+        ],
+        [
+          72,
+          1
+        ]
+      ],
+      "nonzero_1col": 72,
+      "nonzero_2col": 2556,
+      "nonzero_3col": 59640,
+      "rank": 8,
+      "raw_row_weights": [
+        36,
+        36,
+        36,
+        32,
+        32,
+        32,
+        8,
+        72
+      ],
+      "raw_total_ones": 284,
+      "sec_count_verified": 72,
+      "shared_enc_lut6": 37,
+      "shared_syn_lut6": 35,
+      "sys_col_weight_dist": [
+        [
+          1,
+          8
+        ],
+        [
+          3,
+          41
+        ],
+        [
+          5,
+          22
+        ],
+        [
+          7,
+          1
+        ]
+      ],
+      "sys_row_weights": [
+        36,
+        36,
+        36,
+        32,
+        32,
+        32,
+        8,
+        36
+      ],
+      "sys_total_ones": 248
+    }
+  },
+  "schema": "silikernels.exact16_freivalds_secded.verdict.v1"
+}
