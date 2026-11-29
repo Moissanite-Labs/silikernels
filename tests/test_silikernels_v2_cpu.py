@@ -118,6 +118,31 @@ def main() -> int:
         lib.silikernels_v2_should_dispatch_cpu.restype = ctypes.c_int
         lib.silikernels_v2_canonical_tree_reduce_128.argtypes = [ctypes.POINTER(ctypes.c_float)]
         lib.silikernels_v2_canonical_tree_reduce_128.restype = ctypes.c_float
+        lib.silikernels_v2_u8s8_maddubs_in_domain.argtypes = [ctypes.POINTER(ctypes.c_uint8), ctypes.c_size_t]
+        lib.silikernels_v2_u8s8_maddubs_in_domain.restype = ctypes.c_int
+        lib.silikernels_v2_dot_u8s8_64_checked.argtypes = [
+            ctypes.POINTER(ctypes.c_uint8),
+            ctypes.POINTER(ctypes.c_int8),
+            ctypes.POINTER(ctypes.c_int32),
+        ]
+        lib.silikernels_v2_dot_u8s8_64_checked.restype = ctypes.c_int
+
+        # Exhaustive U8<=128 VPMADDUBSW domain check across [0..255]
+        u64_t = ctypes.c_uint8 * 64
+        s64_t = ctypes.c_int8 * 64
+        for bval in range(256):
+            u_buf = u64_t(*([bval] + [0] * 63))
+            exp_safe = 1 if bval <= 128 else 0
+            _check(lib.silikernels_v2_u8s8_maddubs_in_domain(u_buf, 64) == exp_safe, f"maddubs u={bval} domain mismatch", failures)
+        dot_out = ctypes.c_int32(0)
+        for u_vals, s_vals, exp_dot in (
+            ([128, 128] + [0] * 62, [-128, -128] + [0] * 62, -32768),
+            ([129, 129] + [0] * 62, [-128, -128] + [0] * 62, -33024),
+            ([255, 255] + [0] * 62, [-128, -128] + [0] * 62, -65280),
+            ([255, 255] + [0] * 62, [127, 127] + [0] * 62, 64770),
+        ):
+            rc_dot = lib.silikernels_v2_dot_u8s8_64_checked(u64_t(*u_vals), s64_t(*s_vals), ctypes.byref(dot_out))
+            _check(rc_dot == 0 and dot_out.value == exp_dot, f"dot_u8s8_64_checked mismatch got={dot_out.value} exp={exp_dot}", failures)
 
         # Exhaustive single-byte SWAR127 domain scan [0..255] embedded in lane 3
         for bval in range(256):

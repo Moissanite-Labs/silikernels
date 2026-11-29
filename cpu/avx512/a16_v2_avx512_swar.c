@@ -117,6 +117,10 @@ int silikernels_v2_should_dispatch_cpu(uint32_t batch_size, uint32_t is_45bpw) {
     return (batch_size > 0u && batch_size < b_star) ? 1 : 0;
 }
 
+int silikernels_v2_u8s8_maddubs_in_domain(const uint8_t* u, size_t len) {
+    return silikernels_v2_u8s8_maddubs_in_domain_c(u, len);
+}
+
 static void silik_v2_quant_act22_scalar_groups(
     const float* x,
     int g0,
@@ -161,12 +165,58 @@ static void silik_v2_quant_act22_scalar_groups(
 }
 
 #if SILIKERNELS_HAS_AVX512
+/*
+ * Proven saturation-free 4-bit / 3-bit fast path (u in [0..15] or [0..7]):
+ * max |u0*s0 + u1*s1| <= 2 * 15 * 128 = 3,840 << 32,767, so VPMADDUBSW on
+ * non-VNNI AVX-512BW hosts never saturates. Keep 4b/3b callers zero-overhead.
+ */
+static inline __m512i silik_v2_dpbusd_u4_s8_safe(__m512i acc, __m512i u_u4, __m512i x_s8) {
+#ifdef __AVX512VNNI__
+    return _mm512_dpbusd_epi32(acc, u_u4, x_s8);
+#else
+    const __m512i prod = _mm512_maddubs_epi16(u_u4, x_s8);
+    return _mm512_add_epi32(acc, _mm512_madd_epi16(prod, _mm512_set1_epi16(1)));
+#endif
+}
+
+#ifndef __AVX512VNNI__
+/* Exact int16->int32 VPMADDWD widening fallback when u > 128 on non-VNNI AVX-512BW. */
+static inline __m512i silik_v2_dpbusd_u8_s8_exact_widen_avx512(
+    __m512i acc, __m512i u_u8, __m512i x_s8
+) {
+    const __m512i u_lo = _mm512_cvtepu8_epi16(_mm512_castsi512_si256(u_u8));
+    const __m512i x_lo = _mm512_cvtepi8_epi16(_mm512_castsi512_si256(x_s8));
+    const __m512i u_hi = _mm512_cvtepu8_epi16(_mm512_extracti64x4_epi64(u_u8, 1));
+    const __m512i x_hi = _mm512_cvtepi8_epi16(_mm512_extracti64x4_epi64(x_s8, 1));
+    const __m512i p_lo = _mm512_madd_epi16(u_lo, x_lo);
+    const __m512i p_hi = _mm512_madd_epi16(u_hi, x_hi);
+    const __m512i idx_even = _mm512_set_epi32(
+        30, 28, 26, 24, 22, 20, 18, 16, 14, 12, 10, 8, 6, 4, 2, 0);
+    const __m512i idx_odd = _mm512_set_epi32(
+        31, 29, 27, 25, 23, 21, 19, 17, 15, 13, 11, 9, 7, 5, 3, 1);
+    const __m512i evens = _mm512_permutex2var_epi32(p_lo, idx_even, p_hi);
+    const __m512i odds  = _mm512_permutex2var_epi32(p_lo, idx_odd, p_hi);
+    return _mm512_add_epi32(acc, _mm512_add_epi32(evens, odds));
+}
+#endif
+
+/*
+ * General u8 * s8 -> i32 dot-product accumulator with non-VNNI u <= 128 guard.
+ * On __AVX512VNNI__ targets this emits a single _mm512_dpbusd_epi32 instruction.
+ * Without VNNI, VPMADDUBSW saturates whenever u > 128 (s in [-128, 127]), so we
+ * check u <= 128 via vpcmpub and divert u > 128 vectors to exact VPMADDWD widening.
+ */
 static inline __m512i silik_v2_dpbusd_u8_s8(__m512i acc, __m512i u_u8, __m512i x_s8) {
 #ifdef __AVX512VNNI__
     return _mm512_dpbusd_epi32(acc, u_u8, x_s8);
 #else
-    const __m512i prod = _mm512_maddubs_epi16(u_u8, x_s8);
-    return _mm512_add_epi32(acc, _mm512_madd_epi16(prod, _mm512_set1_epi16(1)));
+    const __mmask64 over128 = _mm512_cmpgt_epu8_mask(
+        u_u8, _mm512_set1_epi8((char)-128));
+    if (over128 == 0ULL) {
+        const __m512i prod = _mm512_maddubs_epi16(u_u8, x_s8);
+        return _mm512_add_epi32(acc, _mm512_madd_epi16(prod, _mm512_set1_epi16(1)));
+    }
+    return silik_v2_dpbusd_u8_s8_exact_widen_avx512(acc, u_u8, x_s8);
 #endif
 }
 
@@ -274,6 +324,23 @@ static inline float silik_v2_tree_reduce_96_avx(const float* lanes128, int n_grp
 }
 #endif /* SILIKERNELS_HAS_AVX512 */
 
+int silikernels_v2_dot_u8s8_64_checked(const uint8_t* u64, const int8_t* s64, int32_t* out_dot) {
+    if (!u64 || !s64 || !out_dot) return -1;
+#if SILIKERNELS_HAS_AVX512
+    const __m512i vu = _mm512_loadu_si512((const void*)u64);
+    const __m512i vs = _mm512_loadu_si512((const void*)s64);
+    const __m512i acc = silik_v2_dpbusd_u8_s8(_mm512_setzero_si512(), vu, vs);
+    *out_dot = (int32_t)_mm512_reduce_add_epi32(acc);
+#else
+    int32_t acc = 0;
+    for (int i = 0; i < 64; ++i) {
+        acc += (int32_t)u64[i] * (int32_t)s64[i];
+    }
+    *out_dot = acc;
+#endif
+    return 0;
+}
+
 void silikernels_v2_quant_act22_h4(const float* x, int in_dim, SilikernelsV2ActQ22* out) {
     if (!x || !out || in_dim <= 0 || (in_dim & 31) != 0 || in_dim > (int)SILIKERNELS_V2_HIDDEN_MAX) return;
     out->in_dim = in_dim;
@@ -322,12 +389,12 @@ static int silik_v2_gemv_45bpw_range(
             const __m512i u01 = _mm512_unpacklo_epi8(lo4, hi4);
             const __m512i u23 = _mm512_unpackhi_epi8(lo4, hi4);
 
-            const __m512i dh01 = silik_v2_dpbusd_u8_s8(zero512, u01, _mm512_loadu_si512((const void*)(act->x_hi + g * 32)));
-            const __m512i dm01 = silik_v2_dpbusd_u8_s8(zero512, u01, _mm512_loadu_si512((const void*)(act->x_md + g * 32)));
-            const __m512i dl01 = silik_v2_dpbusd_u8_s8(zero512, u01, _mm512_loadu_si512((const void*)(act->x_lo + g * 32)));
-            const __m512i dh23 = silik_v2_dpbusd_u8_s8(zero512, u23, _mm512_loadu_si512((const void*)(act->x_hi + (g + 2) * 32)));
-            const __m512i dm23 = silik_v2_dpbusd_u8_s8(zero512, u23, _mm512_loadu_si512((const void*)(act->x_md + (g + 2) * 32)));
-            const __m512i dl23 = silik_v2_dpbusd_u8_s8(zero512, u23, _mm512_loadu_si512((const void*)(act->x_lo + (g + 2) * 32)));
+            const __m512i dh01 = silik_v2_dpbusd_u4_s8_safe(zero512, u01, _mm512_loadu_si512((const void*)(act->x_hi + g * 32)));
+            const __m512i dm01 = silik_v2_dpbusd_u4_s8_safe(zero512, u01, _mm512_loadu_si512((const void*)(act->x_md + g * 32)));
+            const __m512i dl01 = silik_v2_dpbusd_u4_s8_safe(zero512, u01, _mm512_loadu_si512((const void*)(act->x_lo + g * 32)));
+            const __m512i dh23 = silik_v2_dpbusd_u4_s8_safe(zero512, u23, _mm512_loadu_si512((const void*)(act->x_hi + (g + 2) * 32)));
+            const __m512i dm23 = silik_v2_dpbusd_u4_s8_safe(zero512, u23, _mm512_loadu_si512((const void*)(act->x_md + (g + 2) * 32)));
+            const __m512i dl23 = silik_v2_dpbusd_u4_s8_safe(zero512, u23, _mm512_loadu_si512((const void*)(act->x_lo + (g + 2) * 32)));
             const __m128i d4 = silik_v2_reduce4_dp_pair(dh01, dm01, dl01, dh23, dm23, dl23);
             int32_t dv[4];
             _mm_storeu_si128((__m128i*)dv, d4);
@@ -362,7 +429,7 @@ static int silik_v2_gemv_45bpw_range(
                 im += wi * (int32_t)act->x_md[idx];
                 il += wi * (int32_t)act->x_lo[idx];
             }
-            const int64_t tot = ((int64_t)ih << 14) + ((int64_t)im << 7) + (int64_t)il - 8LL * (int64_t)act->x_sumq[g];
+            const int64_t tot = ((int64_t)ih * 16384LL) + ((int64_t)im * 128LL) + (int64_t)il - 8LL * (int64_t)act->x_sumq[g];
             lanes128[g] = (float)tot * (silik_v2_fp16_to_f32(rs[g]) * act->x_sc[g]);
         }
 #if SILIKERNELS_HAS_AVX512
@@ -442,9 +509,9 @@ static int silik_v2_gemv_3125bpw_range(
                     _mm512_slli_epi16(b2, 2)
                 );
                 const __m512i u_bias = _mm512_add_epi8(u, _mm512_set1_epi8(4));
-                const __m512i dh = silik_v2_dpbusd_u8_s8(zero512, u_bias, _mm512_loadu_si512((const void*)(act->x_hi + (base32 + half * 2) * 32)));
-                const __m512i dm = silik_v2_dpbusd_u8_s8(zero512, u_bias, _mm512_loadu_si512((const void*)(act->x_md + (base32 + half * 2) * 32)));
-                const __m512i dl = silik_v2_dpbusd_u8_s8(zero512, u_bias, _mm512_loadu_si512((const void*)(act->x_lo + (base32 + half * 2) * 32)));
+                const __m512i dh = silik_v2_dpbusd_u4_s8_safe(zero512, u_bias, _mm512_loadu_si512((const void*)(act->x_hi + (base32 + half * 2) * 32)));
+                const __m512i dm = silik_v2_dpbusd_u4_s8_safe(zero512, u_bias, _mm512_loadu_si512((const void*)(act->x_md + (base32 + half * 2) * 32)));
+                const __m512i dl = silik_v2_dpbusd_u4_s8_safe(zero512, u_bias, _mm512_loadu_si512((const void*)(act->x_lo + (base32 + half * 2) * 32)));
                 const __m512i tot = _mm512_add_epi32(_mm512_add_epi32(_mm512_slli_epi32(dh, 14), _mm512_slli_epi32(dm, 7)), dl);
                 const int32_t s_lo = _mm512_mask_reduce_add_epi32(0x00FFu, tot);
                 const int32_t s_hi = _mm512_mask_reduce_add_epi32(0xFF00u, tot);
@@ -470,7 +537,7 @@ static int silik_v2_gemv_3125bpw_range(
                     im += wv * (int32_t)act->x_md[idx];
                     il += wv * (int32_t)act->x_lo[idx];
                 }
-                const int64_t tot = ((int64_t)ih << 14) + ((int64_t)im << 7) + (int64_t)il;
+                const int64_t tot = ((int64_t)ih * 16384LL) + ((int64_t)im * 128LL) + (int64_t)il;
                 lanes128[gi] = (float)tot * (w_sc * act->x_sc[gi]);
             }
 #endif
@@ -758,6 +825,38 @@ int silikernels_v2_run_selftest(int verbose) {
     }
     if (silikernels_v2_should_dispatch_cpu(1u, 0u) != 1 || silikernels_v2_should_dispatch_cpu(2u, 0u) != 0) fail = 1;
     if (silikernels_v2_should_dispatch_cpu(2u, 1u) != 1 || silikernels_v2_should_dispatch_cpu(3u, 1u) != 0) fail = 1;
+
+    /* VPMADDUBSW u <= 128 domain & non-VNNI saturation guard self-test */
+    {
+        uint8_t u64[64];
+        int8_t s64[64];
+        int32_t dot = 0;
+        memset(u64, 0, sizeof(u64));
+        memset(s64, 0, sizeof(s64));
+        u64[0] = 128u; u64[1] = 128u;
+        s64[0] = -128; s64[1] = -128;
+        if (silikernels_v2_u8s8_maddubs_in_domain(u64, 64u) != 1) fail = 1;
+        if (silikernels_v2_dot_u8s8_64_checked(u64, s64, &dot) != 0 || dot != -32768) fail = 1;
+        u64[0] = 129u; u64[1] = 129u;
+        if (silikernels_v2_u8s8_maddubs_in_domain(u64, 64u) != 0) fail = 1;
+        if (silikernels_v2_dot_u8s8_64_checked(u64, s64, &dot) != 0 || dot != -33024) fail = 1;
+        u64[0] = 255u; u64[1] = 255u;
+        if (silikernels_v2_dot_u8s8_64_checked(u64, s64, &dot) != 0 || dot != -65280) fail = 1;
+        s64[0] = 127; s64[1] = 127;
+        if (silikernels_v2_dot_u8s8_64_checked(u64, s64, &dot) != 0 || dot != 64770) fail = 1;
+        if (silikernels_v2_u8s8_maddubs_in_domain(NULL, 64u) != 0) fail = 1;
+        if (silikernels_v2_dot_u8s8_64_checked(u64, s64, NULL) == 0) fail = 1;
+        for (int t = 0; t < 32; ++t) {
+            int32_t exact_ref = 0;
+            for (int i = 0; i < 64; ++i) {
+                uint64_t r = silik_v2_splitmix64(&rng);
+                u64[i] = (uint8_t)(100u + (r % 57u));
+                s64[i] = (int8_t)((int)((r >> 8) & 0xFFu) - 128);
+                exact_ref += (int32_t)u64[i] * (int32_t)s64[i];
+            }
+            if (silikernels_v2_dot_u8s8_64_checked(u64, s64, &dot) != 0 || dot != exact_ref) fail = 1;
+        }
+    }
 
     if (verbose) {
         printf("{\"status\":\"%s\",\"avx512_compiled\":%d,\"ulp_45\":%llu,\"ulp_3125\":%llu,"
