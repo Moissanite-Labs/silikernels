@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Verify Sloane Had.16.3 Anti-Collapse RHT & Split-Scale C11/AVX-512
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-had16-avx512-rht:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: C11 -O2 -Werror and ASan/UBSan clean build and parity
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+          UBSAN_OPTIONS: "halt_on_error=1:print_stacktrace=1"
+          ASAN_OPTIONS: "detect_leaks=1:halt_on_error=1:abort_on_error=1"
+        run: |
+          set -euo pipefail
+          tmpdir="$(mktemp -d)"
+          trap 'rm -rf "${tmpdir:?}"' EXIT
+          gcc -O2 -std=c11 -Wall -Wextra -Werror \
+            had16_avx512_rht/had16_avx512_kernel.c -lm -o "$tmpdir/had16_o2" 2>"$tmpdir/cc_o2.err"
+          test ! -s "$tmpdir/cc_o2.err"
+          gcc -O1 -g -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
+            had16_avx512_rht/had16_avx512_kernel.c -lm -o "$tmpdir/had16_san" 2>"$tmpdir/cc_san.err"
+          test ! -s "$tmpdir/cc_san.err"
+          "$tmpdir/had16_o2" > "$tmpdir/o2.json" 2>"$tmpdir/run_o2.err"
+          test ! -s "$tmpdir/run_o2.err"
+          "$tmpdir/had16_san" > "$tmpdir/san.json" 2>"$tmpdir/run_san.err"
+          test ! -s "$tmpdir/run_san.err"
+          cmp -s "$tmpdir/o2.json" "$tmpdir/san.json"
+          echo "HAD16_C11_O2_ASAN_UBSAN_PASS=1"
+
+      - name: Pure-Q 3-mode isolated -I live-C verification and R5 self-tests
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          set -euo pipefail
+          out1="$(mktemp)"; out2="$(mktemp)"; out3="$(mktemp)"
+          trap 'rm -f "${out1:?}" "${out2:?}" "${out3:?}"' EXIT
+          python3 -I -B had16_avx512_rht/had16_avx512_verify.py --live-c --check --json > "$out1"
+          python3 -I -O -B had16_avx512_rht/had16_avx512_verify.py --live-c --check --json > "$out2"
+          python3 -I -B -W error had16_avx512_rht/had16_avx512_verify.py --live-c --check --json > "$out3"
+          cmp -s "$out1" "$out2"
+          cmp -s "$out1" "$out3"
+          cat "$out1"
+          python3 -I -B had16_avx512_rht/had16_avx512_verify.py --test
+          python3 -I -O -B had16_avx512_rht/had16_avx512_verify.py --test
+          python3 -I -B -W error had16_avx512_rht/had16_avx512_verify.py --test
+
+      - name: Fail-closed hygiene, pure-Q AST, leak, ELF, and clean-tree check
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          set -euo pipefail
+          python3 -I -B - <<'PY'
+          import ast
+          from pathlib import Path
+          import re
+          import sys
+
+          slash = chr(47)
+          rx_home = re.compile("(?:" + slash + "ho" + "me" + slash + "|" + slash + "Us" + "ers" + slash + r")[A-Za-z0-9._-]+")
+          rx_secret = re.compile(r"(?:hf_[A-Za-z0-9]{20}|ghp_[A-Za-z0-9]{20}|gho_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}|sk-[A-Za-z0-9]{20}|AKIA[0-9A-Z]{16})")
+          rx_internal = re.compile(
+              r"(?i:\btrac" + r"k[-_ ]?s\d+"
+              r"|\bs2\d\d\b"
+              r"|\bexp[-]q\d+"
+              r"|\bkg[-][1-4]\b"
+              r"|\bsop[-]\d+"
+              r"|\bcs[-]\d+"
+              r"|\baudit[-][a-z0-9-]+"
+              r"|\bpreregis" + r"tration\b"
+              r"|\bstag" + r"e1_[a-z]+"
+              r"|expedi" + r"tion" + slash + r"trac" + r"k-)"
+          )
+          expected = [
+              Path("had16_avx512_rht/had16_avx512_kernel.c"),
+              Path("had16_avx512_rht/had16_avx512_verify.py"),
+              Path("had16_avx512_rht/verdict.json"),
+              Path("had16_avx512_rht/README.md"),
+              Path("had16_avx512_rht/REPORT.md"),
+              Path(".github/workflows/verify-had16-avx512-rht.yml"),
+          ]
+          for p in expected:
+              if not p.is_file() or p.is_symlink():
+                  sys.exit(f"ERROR: missing or symlinked file: {p}")
+          for p in sorted(Path("had16_avx512_rht").rglob("*")):
+              if p.is_symlink():
+                  sys.exit(f"ERROR: symlink forbidden: {p}")
+              if p.name == "__pycache__" or p.suffix in (".pyc", ".pyo", ".o", ".so", ".a"):
+                  sys.exit(f"ERROR: artifact forbidden: {p}")
+          for p in expected:
+              raw = p.read_bytes()
+              if b"\x7fELF" in raw or raw.startswith(b"!<arch>\n"):
+                  sys.exit(f"ERROR: binary forbidden: {p}")
+              if b"\r" in raw:
+                  sys.exit(f"ERROR: CRLF forbidden: {p}")
+              txt = raw.decode("utf-8")
+              if rx_home.search(txt) or rx_secret.search(txt) or rx_internal.search(txt):
+                  sys.exit(f"ERROR: hygiene pattern matched in {p}")
+              if p.suffix == ".py":
+                  tree = ast.parse(txt, filename=str(p))
+                  for n in ast.walk(tree):
+                      if isinstance(n, ast.Assert):
+                          sys.exit(f"ERROR: bare assert in {p}:{getattr(n, 'lineno', 0)}")
+                      if isinstance(n, ast.Constant) and isinstance(n.value, (float, complex)):
+                          sys.exit(f"ERROR: float literal in {p}:{getattr(n, 'lineno', 0)}")
+                      if isinstance(n, (ast.Div, ast.Pow)):
+                          sys.exit(f"ERROR: disallowed Div/Pow in {p}:{getattr(n, 'lineno', 0)}")
+          print("HAD16_HYGIENE_PASS=1")
+          PY
+          test -z "$(git status --porcelain --untracked-files=all)"
