@@ -1,0 +1,6 @@
+'SixHundredCellPacketLUT.legacy_66b_cacheline_misalignment_obstruction' does not depend on any axioms
+'SixHundredCellPacketLUT.v720_uint16_64b_exact_cacheline_alignment_and_vram_4x' does not depend on any axioms
+'SixHundredCellPacketLUT.lut60_axis_major_spill_vs_token_transposed_30x_register_bound' does not depend on any axioms
+'SixHundredCellPacketLUT.v720_codebook_bit_packing_injective_and_bounds' does not depend on any axioms
+'SixHundredCellPacketLUT.v720_uint16_pack_unpack_bijection' does not depend on any axioms
+'SixHundredCellPacketLUT.v720_bit_or_equals_linear_pack' does not depend on any axioms

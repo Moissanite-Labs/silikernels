@@ -1,5 +1,8 @@
 name = "proximity_barrier_silicon"
-defaultTargets = ["ProximityBarrierSilicon"]
+defaultTargets = ["ProximityBarrierSilicon", "SixHundredCellPacketLUT"]
 
 [[lean_lib]]
 name = "ProximityBarrierSilicon"
+
+[[lean_lib]]
+name = "SixHundredCellPacketLUT"
