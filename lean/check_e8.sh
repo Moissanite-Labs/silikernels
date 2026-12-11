@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export CUDA_VISIBLE_DEVICES="" LEAN_NUM_THREADS=1
 mkdir -p ../build
-exec flock -w 900 /tmp/astra_lean_pool.lock bash -euo pipefail <<'CHECK'
+exec flock -w 900 "${LEAN_POOL_LOCK:-/tmp/silikernels_lean_pool.lock}" bash -euo pipefail <<'CHECK'
 # The repository's packet-LUT audit requires a source tree without lean/.lake.
 project=$(mktemp -d ../build/e8-lean.XXXXXXXX)
 trap 'rm -rf -- "$project"' EXIT
